@@ -1,0 +1,53 @@
+name: Scope validation
+
+on:
+  pull_request:
+    branches:
+      - main
+
+permissions:
+  contents: read
+  pull-requests: read
+
+jobs:
+  scope:
+    name: Validate scope
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Validate changed files
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+          HEAD_REF: ${{ github.head_ref }}
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          files=$(gh api --paginate \
+            "repos/$REPO/pulls/$PR/files" \
+            --jq '.[].filename')
+
+          printf '%s\n' "$files"
+
+          case "$HEAD_REF" in
+            task/*-developer-workflow)
+              if [[ "$files" != "src/probe.txt" ]]; then
+                echo "::error::Developer scope violation"
+                exit 1
+              fi
+              ;;
+            infra/scope-validation)
+              if [[ "$files" != ".github/workflows/scope.yml" ]]; then
+                echo "::error::Infrastructure scope violation"
+                exit 1
+              fi
+              ;;
+            *)
+              echo "::error::Unknown task scope"
+              exit 1
+              ;;
+          esac
+
+          echo "Scope validation passed."
